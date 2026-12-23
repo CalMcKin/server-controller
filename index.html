@@ -272,7 +272,7 @@
           </form>
           <section class="settings-note">
             <strong>Deployment configuration</strong>
-            <p>Controller bind address and port, Paper systemd unit, and tmux socket/session are configured in <code>.env</code> for each deployment. Changing bind or port requires restarting the controller service.</p>
+            <p>Controller bind address and port, Paper service, and tmux socket/session are configured in <code>.env</code>. In Kubernetes, bind/port changes also require updating the deployment manifest and rolling out the pod.</p>
           </section>
         </section>
       </main>

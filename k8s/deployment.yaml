@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server-controller
+  namespace: home-apps
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: server-controller
+  template:
+    metadata:
+      labels:
+        app: server-controller
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: raspi-1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server-controller
+          image: local/server-controller:1
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8765
+              hostPort: 8765
+              protocol: TCP
+          volumeMounts:
+            - name: controller-config
+              mountPath: /app/.env
+              readOnly: false
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: 127.0.0.1:8765
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: 127.0.0.1:8765
+            initialDelaySeconds: 10
+            periodSeconds: 20
+      volumes:
+        - name: controller-config
+          hostPath:
+            path: /opt/server-controller/.env
+            type: File
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: server-controller
+  namespace: home-apps
+spec:
+  type: ClusterIP
+  selector:
+    app: server-controller
+  ports:
+    - name: http
+      port: 8765
+      targetPort: http
+      protocol: TCP

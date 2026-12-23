@@ -1,7 +1,37 @@
 # Minecraft Control Room
 
 Single pane of glass for Minecraft server hosting. A small, dependency-free web
-interface for the Paper Minecraft system service.
+interface for controlling a Paper Minecraft server through its local service
+or authenticated remote agent.
+
+## Kubernetes deployment
+
+The primary deployment runs this web application as a container in the
+single-node K3s cluster. From this repository, migrate both apps in `/opt` with:
+
+```sh
+sudo ./migrate-to-k3s.sh
+```
+
+The script builds both Docker images, imports them into K3s's containerd
+runtime, deploys them to the `home-apps` namespace, verifies both endpoints,
+and removes the old local systemd units. It keeps the existing URLs and ports:
+the Control Room is at `http://<host-address>:8765/`, and the Portfolio
+Rebalancer is at `http://<host-address>:8000/`.
+Both deployments are constrained to the current primary node (`raspi-1`) when
+additional K3s nodes are joined.
+
+The controller container runs as the existing `calmc` numeric user and mounts
+the ignored host `.env` file so its Settings tab can continue saving settings.
+That file is not included in the Docker image. The current configuration uses
+remote mode, so the Control Room continues to contact its configured Minecraft
+API. This host has no Paper server directory; the migration does not copy,
+start, or migrate Paper data. It removes the stale local `paper.service` unit.
+
+The web UI has no login. Anyone who can reach the controller port can view the
+console, manage Paper through its configured API, edit settings, and send
+commands with Paper console permissions. Keep it on a trusted network and do
+not forward the port to the public internet.
 
 ## Configure a deployment
 
@@ -22,14 +52,15 @@ The Settings tab can update the server name, controller address, Minecraft
 address, and image filename. Set `SERVER_PORT` in `.env`; it is not editable
 in the Settings tab. Changes are saved to the local `.env` file and apply
 immediately. Upload an image into the project directory before selecting it.
-Bind address and controller port are changed directly in `.env` and require
-restarting the controller.
+In the K3s deployment, changing the bind address or port also requires matching
+the K3s deployment manifest and rolling out the pod. Legacy systemd
+deployments require restarting the controller service.
 
 `.env` is intentionally ignored by Git so each installation keeps its own
-settings. `.env.example` is the tracked template. The service account needs
-write access to `.env` for the Settings tab to save changes; for example, set
-the file's group to the controller service group and grant group read/write.
-Do not make the whole project directory writable by that account.
+settings. `.env.example` is the tracked template. The controller process needs
+write access to `.env` for the Settings tab to save changes. The K3s pod runs
+as UID/GID 1000 and mounts only this file read/write. Do not make the whole
+project directory writable by that account.
 
 ## Open the interface
 
@@ -60,14 +91,12 @@ internet.
 Run the command as the account that owns the tmux session. Detach from tmux
 without stopping the server using `Ctrl+B`, then `D`.
 
-## Install system services
+## Legacy systemd and remote-agent deployments
 
-The repository includes the Paper service template, the Control Room web
-UI/API service template, the authenticated game-host API, the Paper tmux
-start/stop helper, and a restricted sudoers rule. In a single-host deployment,
-the web UI and its API run together in `paper-controller.service`. In a
-two-host deployment, `minecraft-agent.service` runs the authenticated API on
-the game host.
+The deployment templates and `deploy.py` remain available for existing
+systemd-based remote game hosts. They are not used to run the Control Room on
+the K3s host. In a two-host deployment, `minecraft-agent.service` runs the
+authenticated API on the game host.
 
 The Paper server itself must already be installed with an executable
 `start.sh`. By default the deploy script expects `/home/calmc/paper`.

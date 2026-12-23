@@ -1,84 +1,65 @@
-# Minecraft Control Room — Handoff Notes
+# Minecraft Control Room — Handoff
 
-Updated: 2026-10-29
+Updated: 2026-12-23
 
-## Repository and deployment
+## Current host deployment
 
-- Repository: `/opt/server-controller`
-- Branch: `main`, tracking `origin/main`
-- Remote: `git@github.com:CalMcKin/server-controller.git`
-- Runtime settings live in `/opt/server-controller/.env`, which is ignored by
-  Git and writable by the controller service group. Do not make the project
-  directory writable by the service account.
-- `.env.example` is the tracked deployment template.
-
-## Configuration model
-
-`server.py` reads and validates `.env` values. The Settings tab persists
-`SERVER_NAME`, `CONTROLLER_HOST`, `SERVER_IP`, and `SERVER_IMAGE` there. The
-name/logo update the page; the Minecraft address controls the Java status query.
-`SERVER_PORT` stays configurable directly in `.env`, not in the Settings tab.
-Controller host controls the accepted browser host.
-
-The following can be changed in `.env` for each deployment:
-
-- `CONTROLLER_BIND` and `CONTROLLER_PORT` (restart the controller after edits)
-- `PAPER_SERVICE`, `PAPER_DIR`, `TMUX_SOCKET`, `TMUX_SESSION`, and `TMUX_TARGET`
-- The identity, address, and image fields editable in Settings
-
-`SERVER_IMAGE` must be a supported image in the project root (PNG, JPG, GIF,
-or WebP). The controller only serves the configured image filename.
-
-## Runtime and operations
-
-The repository contains deployable templates in `deploy/systemd/`, the
-Paper/tmux lifecycle helper in `deploy/paper-service.sh`, and the installer in
-`deploy.py`. Run `sudo ./deploy.py --check` and then `sudo ./deploy.py` to
-install/update services for the configured `DEPLOY_ROLE`. Use `all` for one
-host, `game-server` to install Paper and the authenticated API agent, or
-`controller` to install only the web UI/API. In two-host mode the controller
-uses `CONTROL_MODE=remote` and `REMOTE_API_URL`; both hosts must share a strong
-`REMOTE_API_TOKEN`. The game-server role expects the preinstalled Paper
-directory from `PAPER_DIR` and never copies or changes its files.
-
-The installed units are `/etc/systemd/system/paper.service` and
-`/etc/systemd/system/paper-controller.service`. On this host the controller
-runs `/usr/bin/python3 /opt/server-controller/server.py` as user/group
-`calmc:calmc`. Other deployments can set a different service user, group, and
-Paper path through installer options.
-The game-server role also installs `/etc/systemd/system/minecraft-agent.service`
-to run `minecraft_agent.py`. Restrict its `AGENT_PORT` to the controller host
-using the firewall; use a private VPN or HTTPS reverse proxy because the agent
-does not provide TLS itself.
+- Repository: `/opt/server-controller`, branch `main`.
+- K3s server node: `raspi-1`, single-node cluster, Kubernetes v1.37.4+k3s1.
+- Docker Engine 29.1.3 builds images; K3s runs them with its bundled
+  containerd.
+- Both apps are in namespace `home-apps` and pinned to `raspi-1`:
+  - `server-controller` at `http://<host-address>:8765/`
+  - `portfolio-rebalancer` at `http://<host-address>:8000/`
+- Rebuild and roll out both apps with
+  `sudo /opt/server-controller/migrate-to-k3s.sh`. The script preserves
+  `/opt/server-controller/.env`, imports the images into K3s, waits for both
+  Deployments, checks the endpoints, then removes the former local systemd
+  units.
+- `paper-controller.service`, `portfolio-rebalancer.service`, and the stale
+  local `paper.service` were removed. This host has no Paper server data.
+- The controller remains configured in remote mode. Its ignored `.env`
+  contains the remote API connection and secret; never commit or print it.
+  The remote Paper service currently reports inactive.
+- The controller pod runs as UID/GID 1000 and mounts only the `.env` file
+  read/write so the Settings tab can save settings. The Docker build excludes
+  `.env`.
 
 Useful commands:
 
 ```sh
-sudo systemctl status paper-controller.service
-sudo systemctl restart paper-controller.service
-sudo journalctl -u paper-controller.service -n 100 --no-pager
-sudo -u calmc tmux -L paper attach -t paper
+sudo k3s kubectl get nodes -o wide
+sudo k3s kubectl -n home-apps get deployments,pods,services
+sudo k3s kubectl -n home-apps logs deployment/server-controller
+sudo /opt/server-controller/migrate-to-k3s.sh
 ```
 
-`server.py` serves both the web UI and its JSON API from one service.
-`minecraft_agent.py` is the authenticated remote API hosted on the Paper
-machine; it uses a shared bearer token and executes only configured Paper
-service/tmux operations.
-The deploy script does not recursively change ownership of project files;
-ensure the application directory remains unwritable by the service account.
+The cluster currently has one primary node. Workloads have a node selector for
+`raspi-1`; update placement and network assumptions when additional nodes are
+added. The host has 3.7 GiB RAM, so running Paper locally may be memory-limited.
 
-Detach from tmux without stopping the server with `Ctrl+B`, then `D`. The
-controller uses the configured systemd unit for start/stop and configured tmux
-socket/session/target for console access.
+## Retained remote-host compatibility
 
-## Important safety notes
+`deploy.py`, `deploy/systemd/`, `deploy/paper-service.sh`,
+`deploy/sudoers/paper-controller.in`, and `minecraft_agent.py` remain for the
+separate Minecraft host's existing systemd/Paper and authenticated-agent
+deployment. They are not used to run this host's Control Room. Do not remove
+or migrate those remote-host components until the Minecraft host is
+intentionally moved to Kubernetes.
 
-- The controller has **no login**. Anyone who can reach the configured
-  controller address can manage the Paper service, view the console, edit
-  deployment settings, and submit commands with Minecraft console
-  permissions. Do not expose the controller port to the public internet.
-- Console commands are passed to tmux as literal text, never through a shell.
-- Keep sudoers permissions limited to starting/stopping the configured Paper
-  unit; never grant arbitrary root commands.
-- The Settings tab can edit `.env`, so preserve its file permissions and do not
-  put secrets in it.
+The controller can save `SERVER_NAME`, `CONTROLLER_HOST`, `SERVER_IP`, and
+`SERVER_IMAGE` to `.env`. Keep the `.env` file writable by UID/GID 1000, but
+keep the project directory unwritable by the controller. Bind/port changes
+require updating the K3s manifest and rolling out the controller pod; changing
+`.env` alone does not reconfigure the host port.
+
+## Safety notes
+
+- The Control Room has no login. Anyone who can reach it can inspect the
+  console, change settings, and issue Minecraft console commands. Do not
+  expose it directly to the public internet.
+- The remote agent uses a bearer token and has no built-in TLS. Keep its port
+  restricted to the controller host and use a trusted network/VPN or HTTPS
+  proxy.
+- Keep secrets in the ignored `.env`; do not include them in handoffs,
+  manifests, logs, or commits.
