@@ -94,7 +94,10 @@ async function refreshStatus() {
     const running = data.running;
     statusPill.classList.toggle("stopped", !running);
     statusPill.querySelector("span").textContent = data.status;
-    heroTitle.textContent = running ? "Your server is online" : "Your server is offline";
+    const stateWord = document.createElement("span");
+    stateWord.className = running ? "status-word-online" : "status-word-offline";
+    stateWord.textContent = running ? "Online" : "Offline";
+    heroTitle.replaceChildren("Your server is ", stateWord);
     heroDescription.textContent = running
       ? "Paper is running and ready for players."
       : `The system service is ${data.status}. Start it whenever you're ready.`;

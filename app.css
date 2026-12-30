@@ -44,8 +44,8 @@ button { color: inherit; font: inherit; }
 .brand { display: flex; align-items: center; gap: 11px; padding: 0 8px; color: var(--text); text-decoration: none; }
 .brand-mark { display: grid; width: 35px; height: 35px; place-items: center; border: 1px solid #3c5835; border-radius: 11px; background: #20301e; color: var(--green-bright); font-size: 19px; font-weight: 700; }
 .brand-copy { display: grid; gap: 1px; }
-.brand-copy strong { font-size: 16px; letter-spacing: -.5px; }
-.brand-copy small { color: #788579; font-family: var(--mono); font-size: 8px; letter-spacing: 1.15px; }
+.brand-copy strong { font-size: 32px; letter-spacing: -1px; }
+.brand-copy small { color: #788579; font-family: var(--mono); font-size: 16px; letter-spacing: 2.3px; }
 .nav-label { margin: 48px 10px 12px; color: #6f7a70; font-family: var(--mono); font-size: 9px; letter-spacing: 1.2px; }
 .navigation { display: grid; gap: 5px; }
 .nav-item { display: flex; height: 41px; align-items: center; gap: 12px; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #a0a5ab; cursor: pointer; text-align: left; }
@@ -97,6 +97,8 @@ h1 { margin: 0 0 4px; font-size: clamp(26px, 3vw, 32px); font-weight: 600; lette
 .hero-content { position: relative; z-index: 1; padding: 29px 32px; }
 .hero-overline { display: flex; align-items: center; gap: 8px; color: #a5c395; font-family: var(--mono); font-size: 9px; letter-spacing: 1.25px; }
 .hero-content h2 { margin: 12px 0 5px; font-size: 24px; font-weight: 600; letter-spacing: -.75px; }
+.status-word-online { color: var(--green); }
+.status-word-offline { color: var(--red); }
 .hero-content p { margin: 0; color: #c0c5c9; font-size: 12px; }
 .hero-actions { display: flex; align-items: center; gap: 9px; margin-top: 23px; }
 .button { display: inline-flex; height: 35px; align-items: center; gap: 8px; padding: 0 13px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 600; transition: background .15s, opacity .15s; }
@@ -148,8 +150,8 @@ h1 { margin: 0 0 4px; font-size: clamp(26px, 3vw, 32px); font-weight: 600; lette
 .console-live { display: flex; align-items: center; gap: 6px; color: #a4cd92; font-family: var(--mono); font-size: 8px; letter-spacing: .6px; }
 .console-live i, .console-footer i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .icon-button { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid #50575f; border-radius: 6px; background: #30353b; color: #e0e3e6; cursor: pointer; font-size: 16px; }
-.console-body { height: min(60vh, 570px); min-height: 320px; overflow: auto; padding: 18px; scrollbar-color: #50575f #15181c; scrollbar-width: thin; }
-.console-body pre { margin: 0; color: #e0e3e6; font-family: var(--mono); font-size: 10px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.console-body { height: min(68vh, 650px); min-height: 360px; overflow: auto; padding: 18px; scrollbar-color: #50575f #15181c; scrollbar-width: thin; }
+.console-body pre { margin: 0; color: #e0e3e6; font-family: var(--mono); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .console-footer { display: flex; min-height: 35px; align-items: center; justify-content: space-between; padding: 0 15px; border-top: 1px solid #3a4047; color: #aeb4ba; font-family: var(--mono); font-size: 8px; }
 .console-footer > span:first-child { display: flex; align-items: center; gap: 7px; }
 .command-form { margin-top: 14px; padding: 15px; border: 1px solid #454c54; border-radius: 9px; background: var(--panel); }
@@ -251,17 +253,18 @@ h1 { margin: 0 0 4px; font-size: clamp(26px, 3vw, 32px); font-weight: 600; lette
 
 @media (max-width: 850px) {
   .sidebar { width: 194px; }.main { margin-left: 194px; }.topbar { padding: 0 25px; }.view { padding-right: 25px; padding-left: 25px; }
+  .brand-copy strong { font-size: 28px; }.brand-copy small { font-size: 14px; letter-spacing: 2px; }
   .hero-art { width: 42%; }.hero-content { padding-left: 25px; }.detail-grid { grid-template-columns: 1fr; gap: 8px; }.detail-card { min-height: 65px; }
 }
 
 @media (max-width: 620px) {
   .sidebar { position: sticky; inset: 0 0 auto; width: 100%; height: auto; flex-direction: column; align-items: stretch; gap: 9px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid #262a2e; }
-  .brand { gap: 8px; }.brand-mark { width: 31px; height: 31px; }.brand-copy strong { font-size: 14px; }.brand-copy small { font-size: 7px; }
+  .brand { gap: 8px; }.brand-mark { width: 31px; height: 31px; }.brand-copy strong { font-size: 28px; }.brand-copy small { font-size: 14px; letter-spacing: 2px; }
   .nav-label, .sidebar-bottom { display: none; }.navigation { display: flex; width: 100%; min-width: 0; gap: 3px; overflow-x: auto; scrollbar-width: none; }.navigation::-webkit-scrollbar { display: none; }.nav-item { height: 35px; flex: 0 0 auto; gap: 5px; padding: 0 6px; font-size: 10px; white-space: nowrap; }.nav-icon { width: auto; font-size: 13px; }.nav-count { display: none; }
-  .main { margin-left: 0; }.page-top { top: 96px; }.topbar { height: 45px; padding: 0 15px; }.topbar-label { display: none; }.resource-bar { min-height: 57px; gap: 10px; padding: 7px 12px; }.resource-bar-label { font-size: 7px; }.resource-bar-metric { grid-template-columns: auto auto; gap: 4px 6px; }.resource-bar-meter { grid-column: 1 / -1; }.resource-bar-state { display: none; }.resource-bar-link { padding: 5px 6px; font-size: 8px; }.view { padding: 28px 15px 18px; }.page-heading { margin-bottom: 18px; }.subtitle { max-width: 275px; font-size: 11px; }
+  .main { margin-left: 0; }.page-top { top: 120px; }.topbar { height: 45px; padding: 0 15px; }.topbar-label { display: none; }.resource-bar { min-height: 57px; gap: 10px; padding: 7px 12px; }.resource-bar-label { font-size: 7px; }.resource-bar-metric { grid-template-columns: auto auto; gap: 4px 6px; }.resource-bar-meter { grid-column: 1 / -1; }.resource-bar-state { display: none; }.resource-bar-link { padding: 5px 6px; font-size: 8px; }.view { padding: 28px 15px 18px; }.page-heading { margin-bottom: 18px; }.subtitle { max-width: 275px; font-size: 11px; }
   .hero-card { min-height: 220px; }.hero-content { padding: 23px 18px; }.hero-content h2 { max-width: 245px; font-size: 20px; }.hero-content p { max-width: 245px; line-height: 1.5; }.hero-art { width: 52%; opacity: .78; }.hero-actions { flex-wrap: wrap; }.action-message { width: 100%; }
   .section-title { margin-top: 23px; }.tip-card { align-items: flex-start; flex-wrap: wrap; }.tip-card > div { flex-basis: calc(100% - 50px); }.subtle-button { margin-left: 42px; }
-  .console-body { height: 55vh; min-height: 280px; padding: 12px; }.console-body pre { font-size: 9px; }.command-form { padding: 12px; }.command-input-row { flex-wrap: wrap; }.command-input-row input { flex-basis: 100%; }.command-input-row .button { margin-left: auto; }.console-note { align-items: flex-start; flex-wrap: wrap; line-height: 1.6; }.console-note code { max-width: 100%; overflow-wrap: anywhere; }
+  .console-body { height: 62vh; min-height: 300px; padding: 12px; }.console-body pre { font-size: 12px; }.command-form { padding: 12px; }.command-input-row { flex-wrap: wrap; }.command-input-row input { flex-basis: 100%; }.command-input-row .button { margin-left: auto; }.console-note { align-items: flex-start; flex-wrap: wrap; line-height: 1.6; }.console-note code { max-width: 100%; overflow-wrap: anywhere; }
   .players-summary { min-height: 94px; padding: 15px; }.players-summary-state { max-width: 90px; text-align: right; line-height: 1.5; }.players-card-header { align-items: flex-start; }.players-card-footer { gap: 8px; font-size: 7px; }
   .resource-grid { grid-template-columns: 1fr; gap: 10px; }.resource-card { padding: 15px; }.resource-reading { margin-top: 20px; }
   .settings-grid { grid-template-columns: 1fr; gap: 14px; padding: 15px; }.settings-field-wide { grid-column: auto; }.agent-settings-controls { grid-template-columns: 1fr; }.settings-card-heading { padding: 15px; }.settings-footer { align-items: flex-start; flex-direction: column; padding: 12px 15px; }.settings-footer .button { align-self: flex-end; }
