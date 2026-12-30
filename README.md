@@ -43,15 +43,21 @@ cp .env.example .env
 
 Set `CONTROLLER_HOST` to the IP or hostname used to open the controller,
 `SERVER_NAME` to the server's display name, and `SERVER_IMAGE` to an image
-filename in this project folder. Set `SERVER_IP` and `SERVER_PORT` in `.env`
-to the address the controller can use to query the Minecraft Java status
-endpoint. The listener binds to `CONTROLLER_BIND:CONTROLLER_PORT`; by default
-it listens on all IPv4 interfaces and port 8765.
+filename in this project folder. `MINECRAFT_JOIN_HOST` and
+`MINECRAFT_JOIN_PORT` describe the player-facing address. On a game host,
+`MINECRAFT_STATUS_HOST` and `MINECRAFT_STATUS_PORT` configure the local status
+probe; its host is normally `127.0.0.1`. The listener binds to
+`CONTROLLER_BIND:CONTROLLER_PORT`; by default it listens on all IPv4
+interfaces and port 8765.
 
-The Settings tab can update the server name, controller address, Minecraft
-address, and image filename. Set `SERVER_PORT` in `.env`; it is not editable
-in the Settings tab. Changes are saved to the local `.env` file and apply
-immediately. Upload an image into the project directory before selecting it.
+The Settings tab can update the server name, controller address, player-facing
+Minecraft host and port, and image filename. In remote mode it also lets you
+change the distinct management API URL and test the agent connection. Changing
+the API URL requires the shared game-agent token as confirmation. The token is
+never returned by the server, and the confirmation field clears after each
+save attempt.
+Changes are saved to the controller's local `.env` file and apply immediately.
+Upload an image into the project directory before selecting it.
 In the K3s deployment, changing the bind address or port also requires matching
 the K3s deployment manifest and rolling out the pod. Legacy systemd
 deployments require restarting the controller service.
@@ -144,11 +150,12 @@ controller forwards these operations to it.
    ```dotenv
    DEPLOY_ROLE="game-server"
    CONTROL_MODE="local"
-   AGENT_BIND="0.0.0.0"
-   AGENT_PORT="8766"
-   REMOTE_API_TOKEN="paste-the-generated-shared-token-here"
+   GAME_AGENT_BIND="0.0.0.0"
+   GAME_AGENT_PORT="8766"
+   GAME_AGENT_TOKEN="paste-the-generated-shared-token-here"
    PAPER_DIR="/home/calmc/paper"
-   SERVER_IP="127.0.0.1"
+   MINECRAFT_STATUS_HOST="127.0.0.1"
+   MINECRAFT_STATUS_PORT="25565"
    ```
 
    Generate one strong token and use the exact same value on both machines:
@@ -169,10 +176,11 @@ controller forwards these operations to it.
    ```dotenv
    DEPLOY_ROLE="controller"
    CONTROL_MODE="remote"
-   REMOTE_API_URL="http://GAME_HOST_PRIVATE_IP:8766"
-   REMOTE_API_TOKEN="the-same-generated-shared-token"
+   GAME_AGENT_URL="http://GAME_HOST_PRIVATE_IP:8766"
+   GAME_AGENT_TOKEN="the-same-generated-shared-token"
    SERVER_NAME="Your server name"
-   SERVER_IP="GAME_HOST_PUBLIC_OR_DNS_NAME"
+   MINECRAFT_JOIN_HOST="GAME_HOST_PUBLIC_OR_DNS_NAME"
+   MINECRAFT_JOIN_PORT="25565"
    ```
 
    Set `CONTROLLER_HOST` to the address used to open the UI. Install only the
@@ -189,12 +197,27 @@ controller forwards these operations to it.
    correctly configured HTTPS reverse proxy. Never expose the agent API
    directly to the public internet.
 
-The `REMOTE_API_TOKEN` must be at least 32 characters. Keep it secret; it
+The `GAME_AGENT_TOKEN` must be at least 32 characters. Keep it secret; it
 grants Paper service control and console-command access. The game machine's
-`SERVER_IP` is the address the agent uses for its local Minecraft status
-query (normally `127.0.0.1`). The control machine's `SERVER_IP` is the
-join/display address stored with that UI installation. Resource readings in
-remote mode come from the game machine.
+`MINECRAFT_STATUS_HOST` is the address the agent uses for its local Minecraft
+status query (normally `127.0.0.1`). The control machine's
+`MINECRAFT_JOIN_HOST` and `MINECRAFT_JOIN_PORT` are the player-facing address
+shown in the UI. `GAME_AGENT_URL` is the separate private/VPN address used by
+the controller to manage the host. Resource readings in remote mode come from
+the game machine.
+
+The Settings page's **Test agent connection** button checks the configured
+management URL and verifies that the agent accepts the shared token. The game
+host must listen on a network-reachable `GAME_AGENT_BIND` address; bind it to
+`0.0.0.0` or its LAN interface and firewall `GAME_AGENT_PORT` to the
+controller. `127.0.0.1` on the game host only accepts connections from that
+same machine.
+
+Existing `.env` files using `REMOTE_API_URL`, `REMOTE_API_TOKEN`, `AGENT_BIND`,
+`AGENT_PORT`, `SERVER_IP`, or `SERVER_PORT` are migrated to the clearer names
+when the application loads them. For legacy `SERVER_IP`/`SERVER_PORT`, the
+application maps values to player-facing fields on controller installs and to
+local status-probe fields on game-server installs (both on `all` installs).
 
 When changing deployment roles, update `DEPLOY_ROLE` and run the deploy script
 on the intended host. The game-server installation does not install the web
@@ -226,10 +249,12 @@ includes up to 12 player names.
 
 - `DEPLOY_ROLE` (`controller`, `game-server`, or `all`) and `CONTROL_MODE`
 - `CONTROLLER_BIND`, `CONTROLLER_PORT`, and `CONTROLLER_HOST`
-- `REMOTE_API_URL`, `REMOTE_API_TOKEN`, `AGENT_BIND`, and `AGENT_PORT`
-- `SERVER_NAME`, `SERVER_IP`, `SERVER_PORT`, and `SERVER_IMAGE`
+- `GAME_AGENT_URL`, `GAME_AGENT_TOKEN`, `GAME_AGENT_BIND`, and `GAME_AGENT_PORT`
+- `SERVER_NAME`, `MINECRAFT_JOIN_HOST`, `MINECRAFT_JOIN_PORT`,
+  `MINECRAFT_STATUS_HOST`, `MINECRAFT_STATUS_PORT`, and `SERVER_IMAGE`
 - `PAPER_SERVICE`, `PAPER_DIR`, `TMUX_SOCKET`, `TMUX_SESSION`, and `TMUX_TARGET`
 
-The Settings tab updates the server identity and address fields. `SERVER_PORT`
-remains configurable through `.env`. The service unit and sudoers policy must
-be adapted to the target host; see the handoff notes in [HANDOFF.md](./HANDOFF.md).
+The Settings tab updates the player-facing Minecraft address and port. Local
+status-probe settings remain in `.env` on the game host. The service unit and
+sudoers policy must be adapted to the target host; see the handoff notes in
+[HANDOFF.md](./HANDOFF.md).

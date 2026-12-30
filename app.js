@@ -45,6 +45,10 @@ const resourcesUpdated = document.querySelector("#resources-updated");
 const settingsForm = document.querySelector("#settings-form");
 const settingsMessage = document.querySelector("#settings-message");
 const settingsSave = document.querySelector("#settings-save");
+const remoteAgentSettings = document.querySelector("#remote-agent-settings");
+const agentTestButton = document.querySelector("#test-agent-button");
+const agentTestMessage = document.querySelector("#agent-test-message");
+const endpointAuthorization = document.querySelector("#setting-endpoint-authorization");
 const serverNameBrand = document.querySelector("#server-name-brand");
 const serverNameBreadcrumb = document.querySelector("#server-name-breadcrumb");
 const serverNameTopbar = document.querySelector("#server-name-topbar");
@@ -54,6 +58,7 @@ const consoleSessionName = document.querySelector("#console-session-name");
 const attachCommand = document.querySelector("#attach-command");
 
 let lastLogs = null;
+let savedGameAgentUrl = "";
 let logRequestPending = false;
 let playerRequestPending = false;
 let resourceRequestPending = false;
@@ -389,7 +394,15 @@ function applySettings(settings) {
 
   settingsForm.elements.server_name.value = name;
   settingsForm.elements.controller_host.value = settings.controller_host;
-  settingsForm.elements.server_ip.value = settings.server_ip;
+  settingsForm.elements.minecraft_join_host.value = settings.minecraft_join_host;
+  settingsForm.elements.minecraft_join_port.value = settings.minecraft_join_port;
+  settingsForm.elements.game_agent_url.value = settings.game_agent_url;
+  savedGameAgentUrl = settings.game_agent_url;
+  const remoteMode = settings.control_mode === "remote";
+  remoteAgentSettings.hidden = !remoteMode;
+  settingsForm.elements.game_agent_url.required = remoteMode;
+  settingsForm.elements.game_agent_url.disabled = !remoteMode;
+  agentTestButton.disabled = !remoteMode;
   settingsForm.elements.server_image.value = settings.server_image;
 }
 
@@ -410,12 +423,18 @@ settingsForm.addEventListener("submit", async (event) => {
   settingsSave.disabled = true;
   settingsMessage.classList.remove("error");
   settingsMessage.textContent = "Saving settings…";
+  const gameAgentUrl = settingsForm.elements.game_agent_url.value.trim();
   const payload = {
     server_name: settingsForm.elements.server_name.value.trim(),
     controller_host: settingsForm.elements.controller_host.value.trim(),
-    server_ip: settingsForm.elements.server_ip.value.trim(),
+    minecraft_join_host: settingsForm.elements.minecraft_join_host.value.trim(),
+    minecraft_join_port: settingsForm.elements.minecraft_join_port.value.trim(),
+    game_agent_url: gameAgentUrl,
     server_image: settingsForm.elements.server_image.value.trim(),
   };
+  if (gameAgentUrl !== savedGameAgentUrl) {
+    payload.endpoint_authorization = endpointAuthorization.value;
+  }
 
   try {
     const response = await fetch("/api/settings", {
@@ -434,6 +453,27 @@ settingsForm.addEventListener("submit", async (event) => {
     settingsMessage.classList.add("error");
     settingsMessage.textContent = error.message;
   } finally {
+    endpointAuthorization.value = "";
     settingsSave.disabled = false;
+  }
+});
+
+agentTestButton.addEventListener("click", async () => {
+  agentTestButton.disabled = true;
+  agentTestMessage.classList.remove("error");
+  agentTestMessage.textContent = "Checking management API…";
+  try {
+    const response = await fetch("/api/settings/test-agent", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not reach the game-host agent");
+    agentTestMessage.textContent = data.message;
+  } catch (error) {
+    agentTestMessage.classList.add("error");
+    agentTestMessage.textContent = error.message;
+  } finally {
+    agentTestButton.disabled = false;
   }
 });

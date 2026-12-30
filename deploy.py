@@ -120,8 +120,8 @@ def validate_paths(config, account, group, install_dir):
     )
     if installs_controller and config["CONTROL_MODE"] == "local" and role == "controller":
         raise ValueError("DEPLOY_ROLE=controller requires CONTROL_MODE=remote")
-    if installs_agent and len(config["REMOTE_API_TOKEN"]) < 32:
-        raise ValueError("REMOTE_API_TOKEN must be at least 32 characters to install the game-server API")
+    if installs_agent and len(config["GAME_AGENT_TOKEN"]) < 32:
+        raise ValueError("GAME_AGENT_TOKEN must be at least 32 characters to install the game-server API")
 
     paths = [install_dir]
     if installs_paper:

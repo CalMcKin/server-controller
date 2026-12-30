@@ -31,7 +31,7 @@ class MinecraftAgentHandler(BaseHTTPRequestHandler):
 
         authorization = self.headers.get("Authorization", "")
         scheme, separator, supplied_token = authorization.partition(" ")
-        expected_token = config["REMOTE_API_TOKEN"]
+        expected_token = config["GAME_AGENT_TOKEN"]
         if (
             not separator
             or scheme.lower() != "bearer"
@@ -139,8 +139,8 @@ class MinecraftAgentHandler(BaseHTTPRequestHandler):
     def send_players(self):
         try:
             result = server.minecraft_players(
-                self.config["SERVER_IP"],
-                int(self.config["SERVER_PORT"]),
+                self.config["MINECRAFT_STATUS_HOST"],
+                int(self.config["MINECRAFT_STATUS_PORT"]),
             )
         except (OSError, RuntimeError, ValueError) as error:
             result = {
@@ -262,7 +262,7 @@ class MinecraftAgentHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     config = server.STARTUP_CONFIG
-    address = (config["AGENT_BIND"], int(config["AGENT_PORT"]))
+    address = (config["GAME_AGENT_BIND"], int(config["GAME_AGENT_PORT"]))
     print(
         f"Minecraft host API listening on {address[0]}:{address[1]}",
         flush=True,

@@ -47,11 +47,14 @@ deployment. They are not used to run this host's Control Room. Do not remove
 or migrate those remote-host components until the Minecraft host is
 intentionally moved to Kubernetes.
 
-The controller can save `SERVER_NAME`, `CONTROLLER_HOST`, `SERVER_IP`, and
-`SERVER_IMAGE` to `.env`. Keep the `.env` file writable by UID/GID 1000, but
-keep the project directory unwritable by the controller. Bind/port changes
-require updating the K3s manifest and rolling out the controller pod; changing
-`.env` alone does not reconfigure the host port.
+The controller can save `SERVER_NAME`, `CONTROLLER_HOST`,
+`MINECRAFT_JOIN_HOST`, `MINECRAFT_JOIN_PORT`, `GAME_AGENT_URL`, and
+`SERVER_IMAGE` to `.env`. Changing the management URL requires the shared
+game-agent token for confirmation. Keep the `.env` file writable by UID/GID
+1000, but keep the project directory unwritable by the controller. Bind/port
+changes require updating the K3s manifest and rolling out the controller pod;
+changing `.env` alone does not reconfigure the host port. Legacy address/API
+keys are automatically migrated when the application reads `.env`.
 
 ## Safety notes
 

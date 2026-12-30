@@ -254,11 +254,32 @@
                 <input id="setting-controller-host" name="controller_host" type="text" maxlength="253" autocomplete="off" required>
                 <small>IP address or hostname used to open this page. Reopen the page at the new address after changing it.</small>
               </label>
-              <label class="settings-field" for="setting-server-ip">
-                <span>Minecraft server address</span>
-                <input id="setting-server-ip" name="server_ip" type="text" maxlength="253" autocomplete="off" required>
-                <small>IP address or hostname the controller uses to query Minecraft status.</small>
+              <label class="settings-field" for="setting-minecraft-join-host">
+                <span>Player connection address</span>
+                <input id="setting-minecraft-join-host" name="minecraft_join_host" type="text" maxlength="253" autocomplete="off" required>
+                <small>Address players use to connect. This is separate from the controller's management connection.</small>
               </label>
+              <label class="settings-field" for="setting-minecraft-join-port">
+                <span>Player connection port</span>
+                <input id="setting-minecraft-join-port" name="minecraft_join_port" type="number" min="1" max="65535" inputmode="numeric" required>
+                <small>Minecraft Java port shown with the player connection address.</small>
+              </label>
+              <div class="settings-field settings-field-wide" id="remote-agent-settings" hidden>
+                <label for="setting-game-agent-url">Management API URL</label>
+                <input id="setting-game-agent-url" name="game_agent_url" type="url" maxlength="512" autocomplete="url" required disabled>
+                <small>Private/VPN address the controller uses for server controls, status, console, and resources. This is not the player connection address.</small>
+                <div class="agent-settings-controls">
+                  <label class="agent-token-field" for="setting-endpoint-authorization">
+                    <span>Shared game-agent token</span>
+                    <input id="setting-endpoint-authorization" name="endpoint_authorization" type="password" autocomplete="off">
+                    <small>Required only when changing the management API URL. Never saved or displayed.</small>
+                  </label>
+                  <div class="agent-test-row">
+                    <button class="subtle-button" id="test-agent-button" type="button" disabled>Test agent connection</button>
+                    <span id="agent-test-message" role="status" aria-live="polite"></span>
+                  </div>
+                </div>
+              </div>
               <label class="settings-field settings-field-wide" for="setting-server-image">
                 <span>Server image filename</span>
                 <input id="setting-server-image" name="server_image" type="text" maxlength="255" autocomplete="off" required>

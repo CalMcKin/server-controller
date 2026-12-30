@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import ipaddress
+import hmac
 import json
 import os
 import re
@@ -23,13 +24,15 @@ CONFIG_KEYS = (
     "CONTROLLER_HOST",
     "DEPLOY_ROLE",
     "CONTROL_MODE",
-    "REMOTE_API_URL",
-    "REMOTE_API_TOKEN",
-    "AGENT_BIND",
-    "AGENT_PORT",
+    "GAME_AGENT_URL",
+    "GAME_AGENT_TOKEN",
+    "GAME_AGENT_BIND",
+    "GAME_AGENT_PORT",
     "SERVER_NAME",
-    "SERVER_IP",
-    "SERVER_PORT",
+    "MINECRAFT_JOIN_HOST",
+    "MINECRAFT_JOIN_PORT",
+    "MINECRAFT_STATUS_HOST",
+    "MINECRAFT_STATUS_PORT",
     "SERVER_IMAGE",
     "PAPER_SERVICE",
     "PAPER_DIR",
@@ -37,19 +40,29 @@ CONFIG_KEYS = (
     "TMUX_SESSION",
     "TMUX_TARGET",
 )
+LEGACY_CONFIG_KEYS = {
+    "REMOTE_API_URL": "GAME_AGENT_URL",
+    "REMOTE_API_TOKEN": "GAME_AGENT_TOKEN",
+    "AGENT_BIND": "GAME_AGENT_BIND",
+    "AGENT_PORT": "GAME_AGENT_PORT",
+    "SERVER_IP": None,
+    "SERVER_PORT": None,
+}
 DEFAULT_CONFIG = {
     "CONTROLLER_BIND": "0.0.0.0",
     "CONTROLLER_PORT": "8765",
     "CONTROLLER_HOST": "127.0.0.1",
     "DEPLOY_ROLE": "all",
     "CONTROL_MODE": "local",
-    "REMOTE_API_URL": "",
-    "REMOTE_API_TOKEN": "",
-    "AGENT_BIND": "127.0.0.1",
-    "AGENT_PORT": "8766",
+    "GAME_AGENT_URL": "",
+    "GAME_AGENT_TOKEN": "",
+    "GAME_AGENT_BIND": "127.0.0.1",
+    "GAME_AGENT_PORT": "8766",
     "SERVER_NAME": "Minecraft",
-    "SERVER_IP": "127.0.0.1",
-    "SERVER_PORT": "25565",
+    "MINECRAFT_JOIN_HOST": "127.0.0.1",
+    "MINECRAFT_JOIN_PORT": "25565",
+    "MINECRAFT_STATUS_HOST": "127.0.0.1",
+    "MINECRAFT_STATUS_PORT": "25565",
     "SERVER_IMAGE": "grandell.png",
     "PAPER_SERVICE": "paper.service",
     "PAPER_DIR": "/home/calmc/paper",
@@ -63,13 +76,15 @@ ENV_COMMENTS = {
     "CONTROLLER_HOST": "IP address or hostname users enter in their browser.",
     "DEPLOY_ROLE": "Install role: controller, game-server, or all on one machine.",
     "CONTROL_MODE": "local runs Paper commands here; remote sends them to the Minecraft host API.",
-    "REMOTE_API_URL": "Base URL of the Minecraft host API, for example https://mc-host:8766.",
-    "REMOTE_API_TOKEN": "Shared random bearer token; set the same value on controller and game host.",
-    "AGENT_BIND": "Address the Minecraft host API listens on; firewall this port to the controller host.",
-    "AGENT_PORT": "TCP port for the Minecraft host API.",
+    "GAME_AGENT_URL": "Controller-only URL used to reach the game-host agent, for example https://mc-host:8766.",
+    "GAME_AGENT_TOKEN": "Shared random bearer token; set the same value on controller and game host.",
+    "GAME_AGENT_BIND": "Game-host-only listen address; use a reachable interface and firewall this port.",
+    "GAME_AGENT_PORT": "Game-host-only TCP port used by the game-host agent.",
     "SERVER_NAME": "Display name shown in the web UI.",
-    "SERVER_IP": "Minecraft Java status address. Set to 127.0.0.1 in the game-server .env.",
-    "SERVER_PORT": "Minecraft Java status port; not editable in the Settings tab.",
+    "MINECRAFT_JOIN_HOST": "Player-facing Minecraft address shown in the controller settings.",
+    "MINECRAFT_JOIN_PORT": "Player-facing Minecraft port shown in the controller settings.",
+    "MINECRAFT_STATUS_HOST": "Game-host-only address used for the local Minecraft status query; usually 127.0.0.1.",
+    "MINECRAFT_STATUS_PORT": "Game-host-only port used for the local Minecraft status query.",
     "SERVER_IMAGE": "Image filename in the repository root, shown as the server logo.",
     "PAPER_SERVICE": "systemd unit name for the Paper server.",
     "PAPER_DIR": "Existing Paper server directory containing an executable start.sh.",
@@ -92,21 +107,25 @@ IMAGE_TYPES = {
 CONFIG_LOCK = threading.RLock()
 
 
-def parse_env_file():
+def parse_env_file(contents=None):
     values = {}
     try:
-        lines = ENV_PATH.read_text(encoding="utf-8").splitlines()
+        if contents is None:
+            contents = ENV_PATH.read_text(encoding="utf-8")
+        lines = contents.splitlines()
     except FileNotFoundError:
         return values
     except OSError as error:
         raise RuntimeError(f"Could not read {ENV_PATH}: {error}") from error
 
+    legacy_values = {}
+    current_values = {}
     for line_number, line in enumerate(lines, start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
         key, separator, value = stripped.partition("=")
-        if not separator or key not in CONFIG_KEYS:
+        if not separator or (key not in CONFIG_KEYS and key not in LEGACY_CONFIG_KEYS):
             raise ValueError(f"Invalid .env entry on line {line_number}")
         value = value.strip()
         if value.startswith('"'):
@@ -120,7 +139,31 @@ def parse_env_file():
             if len(value) < 2 or not value.endswith("'"):
                 raise ValueError(f"Invalid quoted value on .env line {line_number}")
             value = value[1:-1]
-        values[key] = value
+        if key in LEGACY_CONFIG_KEYS:
+            legacy_values[key] = value
+        else:
+            current_values[key] = value
+
+    for key, value in legacy_values.items():
+        mapped_key = LEGACY_CONFIG_KEYS[key]
+        if mapped_key:
+            values[mapped_key] = value
+
+    role = current_values.get(
+        "DEPLOY_ROLE", values.get("DEPLOY_ROLE", DEFAULT_CONFIG["DEPLOY_ROLE"])
+    )
+    if "SERVER_IP" in legacy_values:
+        if role in {"controller", "all"}:
+            values["MINECRAFT_JOIN_HOST"] = legacy_values["SERVER_IP"]
+        if role in {"game-server", "all"}:
+            values["MINECRAFT_STATUS_HOST"] = legacy_values["SERVER_IP"]
+    if "SERVER_PORT" in legacy_values:
+        if role in {"controller", "all"}:
+            values["MINECRAFT_JOIN_PORT"] = legacy_values["SERVER_PORT"]
+        if role in {"game-server", "all"}:
+            values["MINECRAFT_STATUS_PORT"] = legacy_values["SERVER_PORT"]
+
+    values.update(current_values)
     return values
 
 
@@ -145,36 +188,72 @@ def validate_port(value, field_name):
     return str(port)
 
 
+def authorize_agent_endpoint_change(config, supplied_token):
+    if (
+        not isinstance(supplied_token, str)
+        or not supplied_token.isascii()
+        or not hmac.compare_digest(
+            supplied_token, config["GAME_AGENT_TOKEN"]
+        )
+    ):
+        raise ValueError("Enter the shared game-agent token to authorize changing its URL")
+
+
 def validate_config(values):
     config = {**DEFAULT_CONFIG, **values}
     config["CONTROLLER_BIND"] = validate_host(config["CONTROLLER_BIND"], "CONTROLLER_BIND")
     config["CONTROLLER_PORT"] = validate_port(config["CONTROLLER_PORT"], "CONTROLLER_PORT")
     config["CONTROLLER_HOST"] = validate_host(config["CONTROLLER_HOST"], "CONTROLLER_HOST")
-    config["AGENT_BIND"] = validate_host(config["AGENT_BIND"], "AGENT_BIND")
-    config["AGENT_PORT"] = validate_port(config["AGENT_PORT"], "AGENT_PORT")
-    config["SERVER_IP"] = validate_host(config["SERVER_IP"], "SERVER_IP")
-    config["SERVER_PORT"] = validate_port(config["SERVER_PORT"], "SERVER_PORT")
+    config["GAME_AGENT_BIND"] = validate_host(config["GAME_AGENT_BIND"], "GAME_AGENT_BIND")
+    config["GAME_AGENT_PORT"] = validate_port(config["GAME_AGENT_PORT"], "GAME_AGENT_PORT")
+    config["MINECRAFT_JOIN_HOST"] = validate_host(
+        config["MINECRAFT_JOIN_HOST"], "MINECRAFT_JOIN_HOST"
+    )
+    config["MINECRAFT_JOIN_PORT"] = validate_port(
+        config["MINECRAFT_JOIN_PORT"], "MINECRAFT_JOIN_PORT"
+    )
+    config["MINECRAFT_STATUS_HOST"] = validate_host(
+        config["MINECRAFT_STATUS_HOST"], "MINECRAFT_STATUS_HOST"
+    )
+    config["MINECRAFT_STATUS_PORT"] = validate_port(
+        config["MINECRAFT_STATUS_PORT"], "MINECRAFT_STATUS_PORT"
+    )
     if config["DEPLOY_ROLE"] not in {"controller", "game-server", "all"}:
         raise ValueError("DEPLOY_ROLE must be controller, game-server, or all")
     if config["CONTROL_MODE"] not in {"local", "remote"}:
         raise ValueError("CONTROL_MODE must be local or remote")
+    if config["GAME_AGENT_TOKEN"] and (
+        len(config["GAME_AGENT_TOKEN"]) < 32
+        or not config["GAME_AGENT_TOKEN"].isascii()
+    ):
+        raise ValueError("GAME_AGENT_TOKEN must contain at least 32 ASCII characters")
     if config["CONTROL_MODE"] == "remote":
-        remote_url = config["REMOTE_API_URL"]
+        remote_url = config["GAME_AGENT_URL"]
         parsed_remote_url = urlparse(remote_url)
+        try:
+            remote_port = parsed_remote_url.port
+        except ValueError:
+            remote_port = None
+            parsed_remote_url = None
         if (
-            parsed_remote_url.scheme not in {"http", "https"}
+            len(remote_url) > 512
+            or parsed_remote_url is None
+            or parsed_remote_url.scheme not in {"http", "https"}
             or not parsed_remote_url.hostname
             or parsed_remote_url.username
             or parsed_remote_url.password
             or parsed_remote_url.path not in {"", "/"}
             or parsed_remote_url.query
             or parsed_remote_url.fragment
+            or (remote_port is not None and not 1 <= remote_port <= 65535)
         ):
-            raise ValueError("REMOTE_API_URL must be an HTTP(S) base URL without credentials or a path")
-        if len(config["REMOTE_API_TOKEN"]) < 32:
-            raise ValueError("REMOTE_API_TOKEN must contain at least 32 characters in remote mode")
-    elif config["REMOTE_API_URL"] and len(config["REMOTE_API_TOKEN"]) < 32:
-        raise ValueError("REMOTE_API_TOKEN must contain at least 32 characters when configured")
+            raise ValueError(
+                "GAME_AGENT_URL must be an HTTP(S) base URL without credentials or a path"
+            )
+        if not config["GAME_AGENT_TOKEN"]:
+            raise ValueError("GAME_AGENT_TOKEN is required in remote mode")
+    elif config["GAME_AGENT_URL"] and not config["GAME_AGENT_TOKEN"]:
+        raise ValueError("GAME_AGENT_TOKEN is required when GAME_AGENT_URL is configured")
 
     name = config["SERVER_NAME"].strip()
     if not name or len(name) > 64 or any(ord(character) < 32 for character in name):
@@ -208,13 +287,50 @@ def validate_config(values):
 
 def load_config():
     with CONFIG_LOCK:
-        return validate_config(parse_env_file())
+        try:
+            contents = ENV_PATH.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            contents = ""
+        except OSError as error:
+            raise RuntimeError(f"Could not read {ENV_PATH}: {error}") from error
+        config = validate_config(parse_env_file(contents))
+        if any(
+            line.strip().partition("=")[0] in LEGACY_CONFIG_KEYS
+            for line in contents.splitlines()
+        ):
+            write_config(config)
+        return config
 
 
 def write_config(config):
+    sections = {
+        "Controller": (
+            "CONTROLLER_BIND",
+            "CONTROLLER_PORT",
+            "CONTROLLER_HOST",
+            "DEPLOY_ROLE",
+            "CONTROL_MODE",
+        ),
+        "Controller to game-host agent": ("GAME_AGENT_URL", "GAME_AGENT_TOKEN"),
+        "Game-host agent listener": ("GAME_AGENT_BIND", "GAME_AGENT_PORT"),
+        "Minecraft addresses": (
+            "SERVER_NAME",
+            "MINECRAFT_JOIN_HOST",
+            "MINECRAFT_JOIN_PORT",
+            "MINECRAFT_STATUS_HOST",
+            "MINECRAFT_STATUS_PORT",
+            "SERVER_IMAGE",
+        ),
+        "Paper service": ("PAPER_SERVICE", "PAPER_DIR", "TMUX_SOCKET", "TMUX_SESSION", "TMUX_TARGET"),
+    }
     content = "".join(
-        f"# {ENV_COMMENTS[key]}\n{key}={json.dumps(config[key])}\n"
-        for key in CONFIG_KEYS
+        f"# {section}\n"
+        + "".join(
+            f"# {ENV_COMMENTS[key]}\n{key}={json.dumps(config[key])}\n"
+            for key in keys
+        )
+        + "\n"
+        for section, keys in sections.items()
     )
     with CONFIG_LOCK:
         try:
@@ -409,14 +525,14 @@ class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def remote_api_request(config, path, method="GET", payload=None, timeout=10):
-    url = f"{config['REMOTE_API_URL'].rstrip('/')}{path}"
+    url = f"{config['GAME_AGENT_URL'].rstrip('/')}{path}"
     body = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
         url,
         data=body,
         method=method,
         headers={
-            "Authorization": f"Bearer {config['REMOTE_API_TOKEN']}",
+            "Authorization": f"Bearer {config['GAME_AGENT_TOKEN']}",
             "Accept": "application/json",
             "Content-Type": "application/json",
         },
@@ -540,7 +656,10 @@ class ControllerHandler(BaseHTTPRequestHandler):
             {
                 "server_name": self.config["SERVER_NAME"],
                 "controller_host": self.config["CONTROLLER_HOST"],
-                "server_ip": self.config["SERVER_IP"],
+                "minecraft_join_host": self.config["MINECRAFT_JOIN_HOST"],
+                "minecraft_join_port": self.config["MINECRAFT_JOIN_PORT"],
+                "control_mode": self.config["CONTROL_MODE"],
+                "game_agent_url": self.config["GAME_AGENT_URL"],
                 "server_image": self.config["SERVER_IMAGE"],
                 "tmux_socket": self.config["TMUX_SOCKET"],
                 "tmux_session": self.config["TMUX_SESSION"],
@@ -563,7 +682,10 @@ class ControllerHandler(BaseHTTPRequestHandler):
             self.proxy_remote("/api/players")
             return
         try:
-            result = minecraft_players(self.config["SERVER_IP"], int(self.config["SERVER_PORT"]))
+            result = minecraft_players(
+                self.config["MINECRAFT_STATUS_HOST"],
+                int(self.config["MINECRAFT_STATUS_PORT"]),
+            )
         except ConnectionRefusedError:
             result = {
                 "available": False,
@@ -695,6 +817,9 @@ class ControllerHandler(BaseHTTPRequestHandler):
         if route == "/api/settings":
             self.save_settings()
             return
+        if route == "/api/settings/test-agent":
+            self.test_game_agent()
+            return
         if route == "/api/console/command":
             self.send_console_command()
             return
@@ -761,7 +886,9 @@ class ControllerHandler(BaseHTTPRequestHandler):
                 **self.config,
                 "SERVER_NAME": payload["server_name"],
                 "CONTROLLER_HOST": payload["controller_host"],
-                "SERVER_IP": payload["server_ip"],
+                "MINECRAFT_JOIN_HOST": payload["minecraft_join_host"],
+                "MINECRAFT_JOIN_PORT": payload["minecraft_join_port"],
+                "GAME_AGENT_URL": payload["game_agent_url"],
                 "SERVER_IMAGE": payload["server_image"],
             }
             if any(
@@ -769,16 +896,31 @@ class ControllerHandler(BaseHTTPRequestHandler):
                 for key in (
                     "SERVER_NAME",
                     "CONTROLLER_HOST",
-                    "SERVER_IP",
+                    "MINECRAFT_JOIN_HOST",
+                    "MINECRAFT_JOIN_PORT",
+                    "GAME_AGENT_URL",
                     "SERVER_IMAGE",
                 )
             ):
                 raise ValueError("All settings must be text values")
+            if (
+                self.config["CONTROL_MODE"] == "remote"
+                and updated["GAME_AGENT_URL"] != self.config["GAME_AGENT_URL"]
+            ):
+                authorize_agent_endpoint_change(
+                    self.config, payload.get("endpoint_authorization", "")
+                )
             updated["SERVER_NAME"] = updated["SERVER_NAME"].strip()
             updated["CONTROLLER_HOST"] = validate_host(
                 updated["CONTROLLER_HOST"].strip(), "Controller address"
             )
-            updated["SERVER_IP"] = validate_host(updated["SERVER_IP"].strip(), "Minecraft address")
+            updated["MINECRAFT_JOIN_HOST"] = validate_host(
+                updated["MINECRAFT_JOIN_HOST"].strip(), "Player connection address"
+            )
+            updated["MINECRAFT_JOIN_PORT"] = validate_port(
+                updated["MINECRAFT_JOIN_PORT"].strip(), "Minecraft port"
+            )
+            updated["GAME_AGENT_URL"] = updated["GAME_AGENT_URL"].strip()
             updated = validate_config(updated)
             write_config(updated)
         except KeyError:
@@ -795,12 +937,29 @@ class ControllerHandler(BaseHTTPRequestHandler):
                 "ok": True,
                 "server_name": updated["SERVER_NAME"],
                 "controller_host": updated["CONTROLLER_HOST"],
-                "server_ip": updated["SERVER_IP"],
+                "minecraft_join_host": updated["MINECRAFT_JOIN_HOST"],
+                "minecraft_join_port": updated["MINECRAFT_JOIN_PORT"],
+                "control_mode": updated["CONTROL_MODE"],
+                "game_agent_url": updated["GAME_AGENT_URL"],
                 "server_image": updated["SERVER_IMAGE"],
                 "tmux_socket": updated["TMUX_SOCKET"],
                 "tmux_session": updated["TMUX_SESSION"],
             },
         )
+
+    def test_game_agent(self):
+        if self.config["CONTROL_MODE"] != "remote":
+            self.send_json(409, {"error": "The controller is not configured for remote mode"})
+            return
+        try:
+            status, data = remote_api_request(self.config, "/health", timeout=5)
+        except RuntimeError as error:
+            self.send_json(503, {"error": str(error)})
+            return
+        if status != 200 or data.get("ok") is not True:
+            self.send_json(503, {"error": "The game-host agent did not return a healthy response"})
+            return
+        self.send_json(200, {"ok": True, "message": "Agent reachable and token accepted"})
 
     def send_console_command(self):
         try:
