@@ -54,6 +54,7 @@ const serverNameBreadcrumb = document.querySelector("#server-name-breadcrumb");
 const serverNameTopbar = document.querySelector("#server-name-topbar");
 const serverNameHero = document.querySelector("#server-name-hero");
 const serverLogo = document.querySelector("#server-logo");
+const serverFavicon = document.querySelector("#server-favicon");
 const consoleSessionName = document.querySelector("#console-session-name");
 const attachCommand = document.querySelector("#attach-command");
 
@@ -391,7 +392,9 @@ function applySettings(settings) {
   document.title = `${name} Control Room`;
   document.querySelector(".brand").setAttribute("aria-label", `${name} Control Room home`);
   serverLogo.alt = `${name} Minecraft server logo`;
-  serverLogo.src = `/server-image?image=${encodeURIComponent(settings.server_image)}`;
+  const imageUrl = `/server-image?image=${encodeURIComponent(settings.server_image)}`;
+  serverLogo.src = imageUrl;
+  serverFavicon.href = imageUrl;
   consoleSessionName.textContent = settings.tmux_session;
   attachCommand.textContent = `tmux -L ${settings.tmux_socket} attach -t ${settings.tmux_session}`;
 
