@@ -16,6 +16,20 @@ class ConfigMigrationTests(unittest.TestCase):
             config = server.load_config()
         return config, config_path.read_text(encoding="utf-8")
 
+    def test_every_example_setting_has_an_explanatory_comment(self):
+        lines = Path(".env.example").read_text(encoding="utf-8").splitlines()
+        setting_lines = [
+            (index, line.partition("=")[0])
+            for index, line in enumerate(lines)
+            if line.partition("=")[0] in server.CONFIG_KEYS
+        ]
+
+        self.assertEqual({key for _, key in setting_lines}, set(server.CONFIG_KEYS))
+        self.assertEqual(set(server.ENV_COMMENTS), set(server.CONFIG_KEYS))
+        for index, key in setting_lines:
+            self.assertGreater(index, 0, key)
+            self.assertTrue(lines[index - 1].startswith("# "), key)
+
     def test_controller_migrates_legacy_addresses_to_player_fields(self):
         token = "t" * 32
         config, saved = self.load_temporary_config(

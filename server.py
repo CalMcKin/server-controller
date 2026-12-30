@@ -71,26 +71,26 @@ DEFAULT_CONFIG = {
     "TMUX_TARGET": "paper:0.0",
 }
 ENV_COMMENTS = {
-    "CONTROLLER_BIND": "Address the web UI/API listens on; use 0.0.0.0 to accept LAN traffic.",
-    "CONTROLLER_PORT": "TCP port for the web UI/API.",
-    "CONTROLLER_HOST": "IP address or hostname users enter in their browser.",
-    "DEPLOY_ROLE": "Install role: controller, game-server, or all on one machine.",
-    "CONTROL_MODE": "local runs Paper commands here; remote sends them to the Minecraft host API.",
-    "GAME_AGENT_URL": "Controller-only URL used to reach the game-host agent, for example https://mc-host:8766.",
-    "GAME_AGENT_TOKEN": "Shared random bearer token; set the same value on controller and game host.",
-    "GAME_AGENT_BIND": "Game-host-only listen address; use a reachable interface and firewall this port.",
-    "GAME_AGENT_PORT": "Game-host-only TCP port used by the game-host agent.",
-    "SERVER_NAME": "Display name shown in the web UI.",
-    "MINECRAFT_JOIN_HOST": "Player-facing Minecraft address shown in the controller settings.",
-    "MINECRAFT_JOIN_PORT": "Player-facing Minecraft port shown in the controller settings.",
-    "MINECRAFT_STATUS_HOST": "Game-host-only address used for the local Minecraft status query; usually 127.0.0.1.",
-    "MINECRAFT_STATUS_PORT": "Game-host-only port used for the local Minecraft status query.",
-    "SERVER_IMAGE": "Image filename in the repository root, shown as the server logo.",
-    "PAPER_SERVICE": "systemd unit name for the Paper server.",
-    "PAPER_DIR": "Existing Paper server directory containing an executable start.sh.",
-    "TMUX_SOCKET": "tmux socket name used by the Paper server and agent.",
-    "TMUX_SESSION": "tmux session name used by the Paper server and agent.",
-    "TMUX_TARGET": "tmux pane target for console logs and commands.",
+    "CONTROLLER_BIND": "Web UI listen IP: 0.0.0.0 accepts LAN traffic; 127.0.0.1 is local-only.",
+    "CONTROLLER_PORT": "Web UI TCP port, usually 8765; changing it also requires updating Kubernetes.",
+    "CONTROLLER_HOST": "Browser address for the UI, e.g. 192.168.1.160 or controller.example.net; not a bind IP.",
+    "DEPLOY_ROLE": "Install target: controller (UI only), game-server (Paper + agent), or all (one host).",
+    "CONTROL_MODE": "local = control Paper on this host; remote = send controls to GAME_AGENT_URL.",
+    "GAME_AGENT_URL": "Controller-only agent URL, e.g. http://192.168.1.165:8766.\nUse a reachable LAN/VPN address; leave empty when CONTROL_MODE=local.",
+    "GAME_AGENT_TOKEN": "Shared secret, minimum 32 characters; set the same value on both hosts.\nGenerate with: python3 -c 'import secrets; print(secrets.token_urlsafe(32))'.",
+    "GAME_AGENT_BIND": "Game-host listener IP: 0.0.0.0 or the host's LAN IP accepts remote control.\n127.0.0.1 allows connections from this host only; firewall the agent port to the controller.",
+    "GAME_AGENT_PORT": "Game-host agent TCP port, usually 8766; must match the port in GAME_AGENT_URL.",
+    "SERVER_NAME": "Friendly server name shown in the UI, e.g. Grandell.",
+    "MINECRAFT_JOIN_HOST": "Player-facing join address, e.g. play.example.net or your public IP.\nSeparate from GAME_AGENT_URL; 127.0.0.1 only works for players on this host.",
+    "MINECRAFT_JOIN_PORT": "Player-facing Java port, usually 25565 or your forwarded custom port.",
+    "MINECRAFT_STATUS_HOST": "Host used for the local Java status probe; usually 127.0.0.1 on the game host.",
+    "MINECRAFT_STATUS_PORT": "Java status-probe port, usually 25565; use Paper's actual listen port.",
+    "SERVER_IMAGE": "Existing logo filename in this repo, e.g. grandell.png; supports PNG, JPG, GIF, WebP.",
+    "PAPER_SERVICE": "Paper systemd unit, e.g. paper.service; must match the installed service name.",
+    "PAPER_DIR": "Absolute Paper directory containing executable start.sh, e.g. /home/minecraft/paper.",
+    "TMUX_SOCKET": "tmux socket name shared by Paper and agent, e.g. paper.",
+    "TMUX_SESSION": "tmux session name shared by Paper and agent, e.g. paper.",
+    "TMUX_TARGET": "tmux pane for logs/commands, usually session:window.pane such as paper:0.0.",
 }
 HOST_PATTERN = re.compile(
     r"(?=.{1,253}\Z)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
@@ -326,7 +326,8 @@ def write_config(config):
     content = "".join(
         f"# {section}\n"
         + "".join(
-            f"# {ENV_COMMENTS[key]}\n{key}={json.dumps(config[key])}\n"
+            "".join(f"# {line}\n" for line in ENV_COMMENTS[key].splitlines())
+            + f"{key}={json.dumps(config[key])}\n"
             for key in keys
         )
         + "\n"
